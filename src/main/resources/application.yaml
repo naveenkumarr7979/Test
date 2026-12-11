@@ -1,0 +1,6 @@
+spring:
+  application:
+    name: Test
+
+server:
+  port: 7070
