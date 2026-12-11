@@ -11,7 +11,8 @@ pipeline {
 
         stage('Checkout') {
             steps {
-                echo 'Source code is checked out from GitHub'
+                checkout scm
+                echo 'Source code checked out from GitHub'
             }
         }
 
@@ -22,9 +23,46 @@ pipeline {
             }
         }
 
+        stage('Generate Maven Settings') {
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: 'nexus-credentials',
+                    usernameVariable: 'NEXUS_USER',
+                    passwordVariable: 'NEXUS_PASS'
+                )]) {
+                    sh '''
+                        cat > settings.xml <<EOF
+<settings>
+    <servers>
+        <server>
+            <id>nexus-releases</id>
+            <username>${NEXUS_USER}</username>
+            <password>${NEXUS_PASS}</password>
+        </server>
+        <server>
+            <id>nexus-snapshots</id>
+            <username>${NEXUS_USER}</username>
+            <password>${NEXUS_PASS}</password>
+        </server>
+    </servers>
+</settings>
+EOF
+                    '''
+                }
+                echo 'Maven settings.xml generated successfully'
+            }
+        }
+
         stage('Build') {
             steps {
-                sh 'mvn clean package -DskipTests'
+                sh 'mvn -s settings.xml clean package -DskipTests'
+            }
+        }
+
+        stage('Deploy to Nexus') {
+            steps {
+                sh 'mvn -s settings.xml deploy -DskipTests'
+                echo 'Artifact uploaded to Nexus successfully'
             }
         }
 
@@ -37,12 +75,16 @@ pipeline {
     }
 
     post {
+        always {
+            sh 'rm -f settings.xml'
+        }
+
         success {
-            echo 'BUILD SUCCESSFUL'
+            echo 'BUILD AND NEXUS DEPLOYMENT SUCCESSFUL'
         }
 
         failure {
-            echo 'BUILD FAILED'
+            echo 'BUILD OR DEPLOYMENT FAILED'
         }
     }
 }
